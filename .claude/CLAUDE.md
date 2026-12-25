@@ -22,17 +22,19 @@ The documentation should keep its educational flavor: explain each layer, show t
 
 ### Virtual machines (user side, unprivileged)
 - Helper scripts: `qvm-create` (qcow2 overlay of a base image), `qvm-localds` (cloud-init NoCloud seed),
-  `qvm-run` (starts qemu; MAC derived from the VM name).
-  `qvm-run` is a single-file Python script (stdlib only, Python >= 3.11 for `tomllib`, lint: `ruff`);
+  `qvm-run` (starts qemu; MAC derived from the VM name), `qvm-stop` (clean shutdown: ACPI power button, through QMP).
+  `qvm-run` and `qvm-stop` are single-file Python scripts (stdlib only, Python >= 3.11 for `tomllib`, lint: `ruff`);
   the others are still bash, sharing `libqvm.sh`.
 - Data in `QVM_DATA_DIR` (default `~/.local/share/qvm`): `templates/`, `machines/`, `localds/VM/`, `iso/`.
-  Pid files (`qvm-run -d`) in `QVM_RUNTIME_DIR` (default `$XDG_RUNTIME_DIR/qvm`).
+  QMP sockets (`VM.qmp`) and pid files (`qvm-run -d`) in `QVM_RUNTIME_DIR` (default `$XDG_RUNTIME_DIR/qvm`).
   The seed directory is attached as a VFAT disk by QEMU's `vvfat` driver: no image, no root.
 - Configuration in `QVM_CONFIG_DIR` (default `~/.config/qvm`):
   `user-data/VM.yaml`, `machines/VM.toml` (see `config/machine.example.toml`), `ssh/`.
   `[qvm]` (schema: the `Machine` dataclass in `qvm-run`, which also generates the command line options)
   and `[qemu]` (QEMU options passed as they are; a list repeats an option, `true` is a flag;
   it wins over `[qvm]` and the command line).
+- User units: `qvm-machine@VM.service` (`ExecStop=` runs `qvm-stop`),
+  `qvm-cluster@NAME.target` (by convention, VMs `NAME-0`, `NAME-1`, `NAME-2`).
 - VMs join the bridge through the setuid `qemu-bridge-helper` (`allow qvm0` in `/etc/qemu/bridge.conf`).
 
 ### RHEL-specific considerations
@@ -49,13 +51,10 @@ The Makefile should be idiomatic and respect established practices (no `sudo` in
 Fedora Atomic (Sericea): `/opt` is a symlink to `/var/opt`, extra packages (qemu) are layered with `rpm-ostree`.
 
 ## Roadmap
-See `.claude/PLAN.org` for details.
-
 - Re-write the helpers in Python for easier maintenance, installable with `uv`;
   TOML machine configuration (including `mac`), dropping legacy options I no longer use.
 - Manage VMs with `systemd --user`:
-  a `qvm-machine@.service` template unit, cluster targets, graceful shutdown (QMP),
-  and a readiness probe on VM startup that checks that `sshd` is up.
+  a readiness probe on VM startup that checks that `sshd` is up.
   Typical workflow:
   ```
   nmcli connection up qvm0

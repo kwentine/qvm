@@ -9,8 +9,11 @@ Description=QVM virtual machine %i
 [Service]
 Type=exec
 ExecStart=%h/.local/bin/qvm-run %i
-# Stopping sends SIGTERM: QEMU exits at once, like pulling the power plug.
-# Shut the guest down from inside first (e.g. ssh NAME poweroff) when it matters.
+# Clean shutdown: press the power button, wait for QEMU to exit.
+ExecStop=%h/.local/bin/qvm-stop %i
+# Past this delay, SIGTERM: QEMU exits at once, like pulling the power plug.
+# At logout, user@.service leaves 60s to all the user units: stay below.
+TimeoutStopSec=45s
 
 [Install]
 WantedBy=default.target

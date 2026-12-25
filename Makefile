@@ -4,7 +4,7 @@
 #   sudo make install
 #   sudo make uninstall
 #
-# Helper scripts into ~/.local/bin, user unit qvm-machine@.service into ~/.local/share/systemd/user.
+# Helper scripts into ~/.local/bin, user units qvm-machine@.service and qvm-cluster@.target into ~/.local/share/systemd/user.
 #   make install-helpers
 #   make uninstall-helpers
 #
@@ -17,7 +17,7 @@ sysconfdir ?= /etc/opt/qvm
 unitdir ?= $(sysconfdir)/systemd
 nmconndir ?= /etc/NetworkManager/system-connections
 qemu_bridge_conf ?= /etc/qemu/bridge.conf
-# qvm-machine@.service runs %h/.local/bin/qvm-run: keep in sync
+# qvm-machine@.service runs qvm-run and qvm-stop from %h/.local/bin: keep in sync
 userbindir ?= $(HOME)/.local/bin
 userunitdir ?= $(HOME)/.local/share/systemd/user
 
@@ -25,11 +25,11 @@ INSTALL ?= install
 INSTALL_PROGRAM ?= $(INSTALL) -m 0755
 INSTALL_DATA ?= $(INSTALL) -m 0644
 
-PROGRAMS := qvm-create qvm-localds qvm-run
+PROGRAMS := qvm-create qvm-localds qvm-run qvm-stop
 LIBS := libqvm.sh
 CONFIG_FILES := dnsmasq.conf qvm0.nft
 UNITS := qvm-dns.service qvm-nat.service
-USER_UNITS := qvm-machine@.service
+USER_UNITS := qvm-machine@.service qvm-cluster@.target
 
 .PHONY: install install-files install-config install-units install-bridge post-install uninstall \
 	install-helpers uninstall-helpers

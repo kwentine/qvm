@@ -13,6 +13,7 @@ import hashlib
 import os
 import random
 import shlex
+import socket
 import sys
 import tomllib
 from dataclasses import MISSING, dataclass, field, fields, replace
@@ -28,7 +29,7 @@ def qvm_dir(var, xdg_var, xdg_default):
 
 DATA_DIR = qvm_dir("QVM_DATA_DIR", "XDG_DATA_HOME", Path.home() / ".local/share")
 CONFIG_DIR = qvm_dir("QVM_CONFIG_DIR", "XDG_CONFIG_HOME", Path.home() / ".config")
-# Pid files: on a tmpfs, emptied at logout and reboot
+# QMP sockets and pid files: on a tmpfs, emptied at logout and reboot
 RUNTIME_DIR = qvm_dir("QVM_RUNTIME_DIR", "XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")
 MACHINES_DIR = DATA_DIR / "machines"
 LOCALDS_DIR = DATA_DIR / "localds"
@@ -148,6 +149,16 @@ def drive(path):
     return ["-drive", f"file={path},format={disk_format},if=virtio"]
 
 
+def is_running(qmp_socket):
+    """Whether a QEMU process listens on the socket. A crash can leave a dead one behind."""
+    with socket.socket(socket.AF_UNIX) as sock:
+        try:
+            sock.connect(str(qmp_socket))
+        except (FileNotFoundError, ConnectionRefusedError):
+            return False
+    return True
+
+
 def stable_mac(vm):
     """Same name, same MAC, same DHCP lease, same IP.
     52:54:00 is the prefix QEMU uses for its own default MACs."""
@@ -210,6 +221,13 @@ def qemu_args(opts):
             raise Error(f"Bridge {BRIDGE} is down: nmcli connection up {BRIDGE}")
         mac = machine.mac or stable_mac(vm)
         args += ["-nic", f"bridge,br={BRIDGE},model=virtio,mac={mac}"]
+
+    # Control socket: QMP is the monitor for programs, in JSON. qvm-stop uses it.
+    # QEMU would silently take the socket over from a running VM of the same name.
+    qmp_socket = RUNTIME_DIR / f"{vm}.qmp"
+    if not opts.dry_run and is_running(qmp_socket):
+        raise Error(f"{vm} is already running")
+    args += ["-qmp", f"unix:{qmp_socket},server=on,wait=off"]
 
     if opts.daemonize:
         args += ["-daemonize", "-pidfile", str(RUNTIME_DIR / f"{vm}.pid")]
@@ -288,12 +306,10 @@ def main():
     except Error as e:
         sys.exit(f"ERROR: {e}")
     if opts.dry_run:
-        if opts.daemonize:
-            print(shlex.join(["mkdir", "-p", str(RUNTIME_DIR)]))
+        print(shlex.join(["mkdir", "-p", str(RUNTIME_DIR)]))
         print(shlex.join(command))
         return
-    if opts.daemonize:
-        RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
+    RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
     # QEMU replaces this process: same PID, so systemd watches QEMU itself
     try:
         os.execvp(command[0], command)

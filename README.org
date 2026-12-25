@@ -115,8 +115,18 @@ But usually I SSH to the VM, authorizing keys through cloud-init:
   ssh -i ~/.config/qvm/ssh/id_ed25519 root@node.qvm0.lan
 #+end_src
 
-I did not strive to support graceful shutdown, so better poweroff the VM guest.
-However if push comes to shove, or otherwise in a haste, I stop the QEMU process:
+To shut a VM down cleanly:
+#+begin_src sh
+  qvm-stop node
+#+end_src
+It presses the virtual power button (an ACPI event) and waits for QEMU to exit.
+The order goes through QEMU's control socket, which speaks [[https://www.qemu.org/docs/master/interop/qmp-spec.html][QMP]], a JSON protocol. By hand:
+#+begin_src sh
+  printf '%s\n' '{"execute":"qmp_capabilities"}' '{"execute":"system_powerdown"}' |
+    ncat -U -i 1 "$XDG_RUNTIME_DIR"/qvm/node.qmp
+#+end_src
+
+If push comes to shove, or otherwise in a haste, I stop the QEMU process, which is like pulling the power plug:
 #+begin_src sh
   kill "$(cat "$XDG_RUNTIME_DIR"/qvm/node.pid)"   # qvm-run -d
 #+end_src
@@ -125,7 +135,16 @@ However if push comes to shove, or otherwise in a haste, I stop the QEMU process
 As part of =make install-helpers=, a template user unit =qvm-machine@.service= is installed, invoking =qvm-run=:
 #+begin_src sh
   systemctl --user start qvm-machine@node
+  systemctl --user stop qvm-machine@node        # clean shutdown
   journalctl --user -u qvm-machine@node         # QEMU output
 #+end_src
-- As previously mentioned, stopping the unit kills QEMU so it is not a graceful shutdown.
+- Stopping the unit runs =qvm-stop=. A guest that is not off after 45 seconds is killed.
 - Should you need to change =QVM_DATA_DIR= or =QVM_CONFIG_DIR=, use  =~/.config/environment.d/qvm.conf=.
+
+*** Clusters
+=qvm-cluster@NAME.target= groups three VMs that follow a naming convention: =NAME-0=, =NAME-1= and =NAME-2=.
+#+begin_src sh
+  systemctl --user start qvm-cluster@kubernetes.target
+  systemctl --user stop qvm-cluster@kubernetes.target 'qvm-machine@kubernetes-*'
+#+end_src
+Stopping the target alone also stops the VMs, but the command returns before they are off.

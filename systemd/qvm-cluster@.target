@@ -1,0 +1,10 @@
+# User unit grouping the VMs of a cluster: systemctl --user start qvm-cluster@NAME.target
+# By convention, cluster NAME is made of three VMs: NAME-0, NAME-1 and NAME-2.
+# Installed by `make install-helpers`, next to qvm-machine@.service.
+
+[Unit]
+Description=QVM cluster %i
+# Starting the cluster starts the VMs. If one fails, the others still run.
+Wants=qvm-machine@%i-0.service qvm-machine@%i-1.service qvm-machine@%i-2.service
+# Wants= only concerns starting: stopping the cluster needs its own setting.
+PropagatesStopTo=qvm-machine@%i-0.service qvm-machine@%i-1.service qvm-machine@%i-2.service
