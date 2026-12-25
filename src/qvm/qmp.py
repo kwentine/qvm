@@ -1,5 +1,17 @@
-#!/usr/bin/env python3
-"""Shut a VM down cleanly: press its power button, wait until QEMU exits.
+"""qvm stop, and the QMP control socket of the VMs (QEMU Machine Protocol).
+
+https://www.qemu.org/docs/master/interop/qmp-spec.html
+"""
+
+import argparse
+import json
+import socket
+import sys
+
+from qvm.common import RUNTIME_DIR, Error, info
+
+DESCRIPTION = """\
+Shut a VM down cleanly: press its power button, wait until QEMU exits.
 
 The button is an ACPI event, that the guest OS is free to ignore. It does so early
 in its boot, hence the button is pressed again every few seconds.
@@ -10,24 +22,24 @@ There is no time limit: interrupt with Ctrl-C, the VM keeps running
 A VM that is not running is a success.
 """
 
-import argparse
-import json
-import os
-import socket
-import sys
-from pathlib import Path
-
 PRESS_INTERVAL = 5  # seconds
 
-# Same as in qvm-run
-RUNTIME_DIR = Path(
-    os.environ.get("QVM_RUNTIME_DIR")
-    or Path(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}") / "qvm"
-)
+
+def socket_path(vm):
+    return RUNTIME_DIR / f"{vm}.qmp"
 
 
-def info(message):
-    print(f"INFO: {message}", file=sys.stderr)
+def is_running(vm):
+    """Whether QEMU listens on the socket. A crash can leave a dead one behind."""
+    with socket.socket(socket.AF_UNIX) as sock:
+        sock.setblocking(False)
+        try:
+            sock.connect(str(socket_path(vm)))
+        except (FileNotFoundError, ConnectionRefusedError):
+            return False
+        except BlockingIOError:
+            pass  # QEMU is there, busy with other clients
+    return True
 
 
 def send(sock, command):
@@ -61,21 +73,16 @@ def shut_down(sock, vm):
             send(sock, "system_powerdown")
 
 
-def main():
-    parser = argparse.ArgumentParser(
-        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
-    )
-    parser.add_argument("vm", metavar="VM", help="VM name")
-    vm = parser.parse_args().vm
-
+def stop_command(opts):
+    vm = opts.vm
     with socket.socket(socket.AF_UNIX) as sock:
         try:
-            sock.connect(str(RUNTIME_DIR / f"{vm}.qmp"))
+            sock.connect(str(socket_path(vm)))
         except (FileNotFoundError, ConnectionRefusedError):
             info(f"{vm} is not running")
             return
         except OSError as e:
-            sys.exit(f"ERROR: {RUNTIME_DIR / vm}.qmp: {e.strerror or e}")
+            raise Error(f"{socket_path(vm)}: {e.strerror or e}") from e
         try:
             shut_down(sock, vm)
         except (BrokenPipeError, ConnectionResetError):
@@ -85,5 +92,12 @@ def main():
     info(f"{vm} is off")
 
 
-if __name__ == "__main__":
-    main()
+def add_parser(commands):
+    parser = commands.add_parser(
+        "stop",
+        help="shut a VM down cleanly",
+        description=DESCRIPTION,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    parser.add_argument("vm", metavar="VM", help="VM name")
+    parser.set_defaults(function=stop_command)

@@ -8,7 +8,7 @@ Educational in the making, may it stay reasonably simple and of be of practical 
 * Installation
 #+begin_src sh
   sudo make install       # host network configuration, requires superuser privileges
-  make install-helpers    # unprivileged helper scripts
+  make install-helpers    # the qvm command and user units, unprivileged (requires uv)
 #+end_src
 
 This installs:
@@ -17,7 +17,7 @@ This installs:
 | Bridge, configured through =NetworkManager=                           | =/etc/NetworkManager/system-connections/qvm0.nmconnection= |
 | nftables firewall rules and DNS configuration                         | =/etc/opt/qvm=                                             |
 | systemd units (linked with =systemctl=) enabling DNS and the firewall | =/etc/opt/qvm/systemd=                                     |
-| Utilities to manage virtual machines (=make install-helpers=)         | =~/.local/bin=                                             |
+| The =qvm= command, to manage virtual machines (=make install-helpers=) | =~/.local/bin=                                             |
 
 VM disks and cloud-init datasources are searched in =~/.local/share/qvm=,
 and VM configurations in =~/.config/qvm=.
@@ -67,18 +67,18 @@ The workflow that I use is the following:
 
 - Create a VM disk named =node=, as an overlay of a template:
 #+begin_src sh
-  qvm-create -b rhel-10.0-x86_64-kvm -s 20G node
+  qvm create -b rhel-10.0-x86_64-kvm -s 20G node
 #+end_src
 
 - Optionally, build a =cloud-init= datasource for the VM from the template =~/.config/qvm/user-data/node.yaml=
   (see [[file:config/user-data/rhel.example.yaml]]):
 #+begin_src sh
-  qvm-localds node
+  qvm localds node
 #+end_src
 
 - Optionally, set VM parameters in =~/.config/qvm/machines/node.toml=
-  (see [[file:config/machine.example.toml]]).
-  =[qvm]= holds shorthands that =qvm-run= expands, also available as command line options;
+  (see [[file:config/machine.example.toml]]). =qvm config new node= creates the file.
+  =[qvm]= holds shorthands that =qvm run= expands, also available as command line options;
   =[qemu]= holds QEMU options passed as they are (=key = "value"= gives =-key value=),
   which win over =[qvm]=:
 #+begin_src toml
@@ -91,18 +91,33 @@ The workflow that I use is the following:
   display = "gtk"                  # instead of none
 #+end_src
 
-* Running virtual machines
-** Using the qvm-run helper
+** Keeping track of it all
+=qvm config= creates configuration files, and lists disks, templates, ISO images and cloud-init datasources:
 #+begin_src sh
-  qvm-run node          # foreground
-  qvm-run -d node       # in the background
-  qvm-run -n node       # dry run: print the qemu command line
-  qvm-run --help        # all options
-  qvm-run --cpus 2 --memory 4G node          # override the configuration file
-  qvm-run --disk ~/Downloads/fedora.qcow2    # any disk; the VM is named after it
+  qvm config new node                  # from machines/default.toml if you have one, else a commented skeleton
+  qvm config new node2 --from node     # copy, without the MAC address
+  qvm config new node3 --edit          # and open it in $EDITOR
+  qvm config list                      # machines
+  qvm config list templates            # also: iso, cloud-init
+#+end_src
+It only reads what the plain commands show:
+#+begin_src sh
+  qemu-img info -U ~/.local/share/qvm/machines/node.qcow2    # -U: even if the VM is running
+  du -h ~/.local/share/qvm/machines/node.qcow2               # space really used on the host
 #+end_src
 
-The VM serial console and QEMU monitor are multiplexed on a pty mentioned in the output of =qvm-run=.
+* Running virtual machines
+** Using qvm run
+#+begin_src sh
+  qvm run node          # foreground
+  qvm run -d node       # in the background
+  qvm run -n node       # dry run: print the qemu command line
+  qvm run --help        # all options
+  qvm run --cpus 2 --memory 4G node          # override the configuration file
+  qvm run --disk ~/Downloads/fedora.qcow2    # any disk; the VM is named after it
+#+end_src
+
+The VM serial console and QEMU monitor are multiplexed on a pty mentioned in the output of =qvm run=.
 To attach a terminal to it, I run:
 #+begin_src sh
   foot --pty /dev/pts/3
@@ -117,7 +132,7 @@ But usually I SSH to the VM, authorizing keys through cloud-init:
 
 To shut a VM down cleanly:
 #+begin_src sh
-  qvm-stop node
+  qvm stop node
 #+end_src
 It presses the virtual power button (an ACPI event) and waits for QEMU to exit.
 The order goes through QEMU's control socket, which speaks [[https://www.qemu.org/docs/master/interop/qmp-spec.html][QMP]], a JSON protocol. By hand:
@@ -128,17 +143,17 @@ The order goes through QEMU's control socket, which speaks [[https://www.qemu.or
 
 If push comes to shove, or otherwise in a haste, I stop the QEMU process, which is like pulling the power plug:
 #+begin_src sh
-  kill "$(cat "$XDG_RUNTIME_DIR"/qvm/node.pid)"   # qvm-run -d
+  kill "$(cat "$XDG_RUNTIME_DIR"/qvm/node.pid)"   # qvm run -d
 #+end_src
 
 ** Using systemd user services
-As part of =make install-helpers=, a template user unit =qvm-machine@.service= is installed, invoking =qvm-run=:
+As part of =make install-helpers=, a template user unit =qvm-machine@.service= is installed, invoking =qvm run=:
 #+begin_src sh
   systemctl --user start qvm-machine@node
   systemctl --user stop qvm-machine@node        # clean shutdown
   journalctl --user -u qvm-machine@node         # QEMU output
 #+end_src
-- Stopping the unit runs =qvm-stop=. A guest that is not off after 45 seconds is killed.
+- Stopping the unit runs =qvm stop=. A guest that is not off after 45 seconds is killed.
 - Should you need to change =QVM_DATA_DIR= or =QVM_CONFIG_DIR=, use  =~/.config/environment.d/qvm.conf=.
 
 *** Clusters
@@ -148,3 +163,13 @@ As part of =make install-helpers=, a template user unit =qvm-machine@.service= i
   systemctl --user stop qvm-cluster@kubernetes.target 'qvm-machine@kubernetes-*'
 #+end_src
 Stopping the target alone also stops the VMs, but the command returns before they are off.
+
+* Development
+The =qvm= command is a Python package without dependencies, in [[file:src/qvm]].
+#+begin_src sh
+  uv run qvm --help                # run it from the sources
+  uv tool install --editable .     # or install it so that changes apply at once
+  uv run pytest                    # requires qemu-img
+  # Boot and stop a real VM, see tests/test_guest.py
+  QVM_TEST_IMAGE=~/debian.qcow2 uv run pytest tests/test_guest.py
+#+end_src

@@ -1,5 +1,5 @@
 # User unit running one VM: systemctl --user start qvm-machine@NAME
-# Installed by `make install-helpers`, next to the helpers in ~/.local/bin.
+# Installed by `make install-helpers`, which also installs the qvm command in ~/.local/bin.
 #
 # If needed, set QVM_DATA_DIR and QVM_CONFIG_DIR in ~/.config/environment.d/qvm.conf.
 
@@ -8,9 +8,9 @@ Description=QVM virtual machine %i
 
 [Service]
 Type=exec
-ExecStart=%h/.local/bin/qvm-run %i
+ExecStart=%h/.local/bin/qvm run %i
 # Clean shutdown: press the power button, wait for QEMU to exit.
-ExecStop=%h/.local/bin/qvm-stop %i
+ExecStop=%h/.local/bin/qvm stop %i
 # Past this delay, SIGTERM: QEMU exits at once, like pulling the power plug.
 # At logout, user@.service leaves 60s to all the user units: stay below.
 TimeoutStopSec=45s

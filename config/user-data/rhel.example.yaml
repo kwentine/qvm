@@ -3,7 +3,7 @@
 # (attached with `cdrom=` in the machine config), so no registration is needed.
 #
 # Copy to ~/.config/qvm/user-data/VM.yaml and adapt.
-# qvm-localds replaces ${QVM_HOST} with the VM name.
+# qvm localds replaces ${QVM_HOST} with the VM name.
 disable_root: false
 ssh_pwauth: false
 users:
