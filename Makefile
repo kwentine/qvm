@@ -38,7 +38,8 @@ install: install-files $(if $(DESTDIR),,post-install)
 install-files: install-config install-units install-bridge
 
 install-config:
-	$(INSTALL) -d $(DESTDIR)$(sysconfdir)
+# qvm0.d: local firewall settings, included by qvm0.nft
+	$(INSTALL) -d $(DESTDIR)$(sysconfdir) $(DESTDIR)$(sysconfdir)/qvm0.d
 	$(INSTALL_DATA) $(addprefix config/,$(CONFIG_FILES)) $(DESTDIR)$(sysconfdir)
 
 install-units:
@@ -65,7 +66,8 @@ uninstall:
 	$(RM) $(DESTDIR)$(nmconndir)/qvm0.nmconnection
 	$(if $(DESTDIR),,-nmcli connection reload)
 	$(if $(DESTDIR),,sed -i '/^allow qvm0$$/d' $(qemu_bridge_conf))
-	-rmdir $(DESTDIR)$(unitdir) $(DESTDIR)$(sysconfdir)
+# Not removed if you have files there
+	-rmdir $(DESTDIR)$(unitdir) $(DESTDIR)$(sysconfdir)/qvm0.d $(DESTDIR)$(sysconfdir)
 
 install-helpers:
 	$(if $(DESTDIR),,@test "$$(id -u)" != 0 || { echo "$@: run without sudo" >&2; exit 1; })

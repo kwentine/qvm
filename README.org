@@ -43,6 +43,13 @@ See [[file:docs/net.org]] for more details on networking.
 NFT rules are installed in a dedicated table =inet qvm0= ([[file:config/qvm0.nft]]), loaded by =qvm-nat.service=:
 - masquerade traffic from the VMs to the internet
 - deny inbound connections to =qvm0=
+- deny connections from the VMs to private networks, such as the LAN and its router, and to the VPNs you list.
+  VMs reach the internet, the host and each other.
+  Name your VPNs and make exceptions in =/etc/opt/qvm/qvm0.d/local.nft=, which stays on your machine:
+  #+begin_src sh
+    echo 'add element inet qvm0 vpn_interfaces { "tun0", "wg0" }' | sudo tee /etc/opt/qvm/qvm0.d/local.nft
+    sudo systemctl reload qvm-nat.service
+  #+end_src
 
 *** Input
 If your firewall drops incoming packets by default, allow DHCP and DNS from the VMs to =dnsmasq= on the host:

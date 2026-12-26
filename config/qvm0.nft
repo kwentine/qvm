@@ -1,5 +1,6 @@
+# Start afresh, atomically. `flush table` would keep the elements of the sets.
 add table inet qvm0
-flush table inet qvm0
+delete table inet qvm0
 
 table inet qvm0 {
 
@@ -8,11 +9,40 @@ table inet qvm0 {
 	elements = { "qvm0" }
     }
 
+    # Where VMs may not open connections: your LAN, its router, other private networks.
+    # https://www.iana.org/assignments/iana-ipv4-special-registry
+    set private_networks {
+	type ipv4_addr
+	flags interval
+	elements = {
+	    10.0.0.0/8,         # RFC 1918, like the next two
+	    172.16.0.0/12,
+	    192.168.0.0/16,
+	    100.64.0.0/10,      # carrier-grade NAT, also used by Tailscale
+	    169.254.0.0/16      # link-local
+	}
+    }
+
+    # Interfaces VMs may not go through, whatever the destination.
+    # A VPN also gives access to public addresses, with your identity.
+    # Filled by a local file, see the end.
+    set vpn_interfaces {
+	type ifname
+    }
+
+    # Only what the host routes. DNS and DHCP are not concerned: 10.42.0.1 is the host itself (input hook).
     chain FORWARD {
         type filter hook forward priority 0; policy accept;
+        # Replies, in both directions
+        ct state established,related accept
+
         # IPv4 forwarding is on host-wide: VMs may open connections out,
         # but nobody may open connections in, e.g. a LAN host routing through this one.
         oifname "qvm0" iifname != "qvm0" ct state new counter drop
+
+        # VMs reach the internet, not the networks around the host.
+        iifname "qvm0" oifname @vpn_interfaces counter reject with icmpx admin-prohibited
+        iifname "qvm0" oifname != "qvm0" ip daddr @private_networks counter reject with icmpx admin-prohibited
     }
 
     chain POSTROUTING {
@@ -21,3 +51,14 @@ table inet qvm0 {
 	iifname @masq_interfaces oifname != @masq_interfaces masquerade
     }
 }
+
+# Your own settings, kept out of version control and never overwritten by `make install`.
+# For instance, in /etc/opt/qvm/qvm0.d/local.nft:
+#
+#   # VPNs, as named by `ip -br link`. They need not be up.
+#   add element inet qvm0 vpn_interfaces { "tun0", "wg0" }
+#   # An exception, such as a NAS. `insert` puts it before the rules above, `add` would be too late.
+#   insert rule inet qvm0 FORWARD iifname "qvm0" ip daddr 192.168.1.10 tcp dport 443 accept
+#
+# No error if there is no such file, thanks to the wildcard.
+include "/etc/opt/qvm/qvm0.d/*.nft"
