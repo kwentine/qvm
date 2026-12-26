@@ -1,0 +1,79 @@
+* ACPI: the virtual power button
+ACPI is the firmware interface through which an OS handles power and devices. The path of a button press:
+#+begin_example
+  host   QMP system_powerdown → QEMU sets "power button pressed" and raises an interrupt (SCI)
+  guest  kernel ACPI button driver → KEY_POWER input event
+         → systemd-logind (HandlePowerKey=poweroff) → poweroff.target: services stop, disks unmount
+         → kernel writes the "S5" (soft off) state to an ACPI register
+  host   QEMU sees S5 → SHUTDOWN event → exits
+#+end_example
+- It is a /request/: the guest may ignore it.
+- QMP: QEMU's JSON protocol for programs, on a unix socket. The monitor you know (=C-a c=) is its human version.
+  - [[https://www.qemu.org/docs/master/interop/qemu-qmp-ref.html][QMP reference]]
+- SIGTERM to QEMU is /not/ a button press: QEMU exits at once.
+
+* Code structure
+| =cli.py=     | the =qvm= command: gathers the subcommands      |
+| =common.py=  | directories, messages (were in three scripts)   |
+| =machine.py= | =VM.toml=: schema, checks                       |
+| =run.py=     | =qvm run=                                       |
+| =qmp.py=     | =qvm stop=, QMP socket                          |
+| =images.py=  | =qvm create=, disk sizes, templates and links   |
+| =seed.py=    | =qvm localds=, state of the seeds               |
+| =config.py=  | =qvm config list=                               |
+| =new.py=     | =qvm config new=                                |
+| =rm.py=      | =qvm config rm=                                 |
+| =defaults/=  | links to the models in =config/=, packaged      |
+- To work on it without reinstalling: =uv tool install --editable .=
+
+* Creating a VM for Claude
+** Create the VM
+#+begin_src sh
+  sudo make install && make install-helpers     # new firewall rules, new qvm
+  sudo systemctl reload qvm-nat.service         # if qvm0 is up
+  cp Fedora-Cloud-Base-Generic-45-1.4.x86_64.qcow2 ~/.local/share/qvm/templates/fedora-45.qcow2
+  qvm create -b fedora-45 -s 60G claude
+  qvm config new claude --user-data config/user-data/claude.example.yaml
+  systemctl --user start qvm-machine@claude
+  ssh -i ~/.config/qvm/ssh/id_ed25519 claude@claude.qvm0.lan sudo cloud-init status --wait
+#+end_src
+- User =claude=, not =root=: your =~/.ssh/config= block sets =User root= for =*.qvm0.lan=, hence =claude@=.
+** Create a project
+Same steps for qvm, platform, infra, toolshed...
+#+begin_src sh
+  project=$(basename "$PWD") branch=$(git branch --show-current)
+  ssh claude@claude.qvm0.lan git init -b "$branch" "src/$project"
+  git remote add claude "claude@claude.qvm0.lan:src/$project"
+  git push claude "$branch"
+  # Not versioned: notes and scratch, if there are any
+  rsync -a .claude scratch "claude@claude.qvm0.lan:src/$project/"
+#+end_src
+- I install what a project needs when I work on it. For qvm:
+  =sudo dnf install dnsmasq nftables nmap-ncat qemu-common qemu-img qemu-system-x86-core=
+- All projects in the VM are visible to me at once. To separate some of them: a second VM, same user-data.
+- The new firewall rules apply: I cannot reach clusters or registries on private networks or listed VPNs.
+** 3. My settings and memory (host)
+#+begin_src sh
+  cd ~/.config/claude-sandbox/claude
+  rsync -a CLAUDE.md settings.json skills claude@claude.qvm0.lan:.claude/
+  # Memory, per project. The directory is named after the path of the repository in the VM.
+  rsync -a --mkpath projects/qvm/memory claude@claude.qvm0.lan:.claude/projects/-home-claude-src-qvm/
+#+end_src
+- Not =.credentials.json=: log in from the VM instead, each place has its own session.
+- Only in the VM's copy of =CLAUDE.md= (the container keeps its rules), please replace "Do not commit changes to git, leave that to me" with for instance:
+  "Commit on topic branches, never on =main=. Never push: I fetch from your clone."
+  And "isolated Fedora 44 container" with "Fedora 45 VM".
+** 4. Work
+#+begin_src sh
+  ssh -t claude@claude.qvm0.lan tmux new -A -s claude     # then, in ~/src/PROJECT: claude
+  # To review and publish, on the host
+  git fetch claude
+  git log -p main..claude/TOPIC
+  git merge claude/TOPIC && git push origin main
+  git push claude main                                    # keep my copy up to date
+#+end_src
+- Pushing to the branch I have checked out updates my files, and is refused if I have uncommitted work.
+- Emacs: =/ssh:claude@claude.qvm0.lan:src/PROJECT/=
+** Known limit, for qvm only
+- I must not bring =qvm0= up inside the VM: same subnet as the VM's own network, I would cut myself off.
+  Next step: make the subnet configurable (it is also a first step towards several bridges).

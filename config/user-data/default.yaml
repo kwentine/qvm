@@ -1,0 +1,13 @@
+#cloud-config
+# Variables are replaced by qvm config new:
+# - ${QVM_SSH_PUBLIC_KEY}: a key from ~/.config/qvm/ssh
+# - ${QVM_KEYMAP}: the console keymap of the host. If it has none, the line is left out.
+disable_root: False
+ssh_authorized_keys:
+  - "${QVM_SSH_PUBLIC_KEY}"
+users:
+  - default
+  - name: root
+    ssh_authorized_keys: ["${QVM_SSH_PUBLIC_KEY}"]
+    shell: /bin/bash
+write_files: [{path: /etc/vconsole.conf, content: "KEYMAP=${QVM_KEYMAP}\n"}]
