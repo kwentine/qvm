@@ -26,8 +26,8 @@ def seed_status(vm):
     return "ready" if user_data in (None, seed.read_bytes()) else "outdated"
 
 
-def localds_command(opts):
-    vm = opts.vm
+def build_seed(vm):
+    """Generate the seed directory of a VM from its user-data."""
     user_data = render(vm)
     if user_data is None:
         raise Error(f"no such file: {USER_DATA_DIR / vm}.yaml")
@@ -38,7 +38,11 @@ def localds_command(opts):
     (seed / "meta-data").write_text(
         f"instance-id: qvm-{vm}-{random.randrange(2**32):08x}\nlocal-hostname: {vm}\n"
     )
-    info(f"Created datasource: {seed}")
+    return seed
+
+
+def localds_command(opts):
+    info(f"Created datasource: {build_seed(opts.vm)}")
 
 
 def add_parser(commands):

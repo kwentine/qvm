@@ -77,14 +77,27 @@ The workflow that I use is the following:
   qvm create -b rhel-10.0-x86_64-kvm -s 20G node
 #+end_src
 
-- Optionally, build a =cloud-init= datasource for the VM from the template =~/.config/qvm/user-data/node.yaml=
-  (see [[file:config/user-data/rhel.example.yaml]]):
+- Create its configuration:
+#+begin_src sh
+  qvm config new node
+#+end_src
+  | File                                | Content                                          | Model                                  |
+  |-------------------------------------+--------------------------------------------------+----------------------------------------|
+  | =~/.config/qvm/machines/node.toml=  | VM parameters                                    | [[file:config/default.toml]]           |
+  | =~/.config/qvm/user-data/node.yaml= | =cloud-init= user-data, with your SSH public key | [[file:config/user-data/default.yaml]] |
+  | =~/.local/share/qvm/localds/node/=  | =cloud-init= datasource                          | generated from user-data               |
+
+  The user-data also sets the console keymap of the host, if it has one in =/etc/vconsole.conf=.
+
+  The key is the only =*.pub= file in =~/.config/qvm/ssh=, or the one given with =--ssh-public-key-file=.
+
+- Optionally, edit the user-data (see also [[file:config/user-data/rhel.example.yaml]]), then update the datasource.
+  =cloud-init= treats the next boot as a first boot:
 #+begin_src sh
   qvm localds node
 #+end_src
 
-- Optionally, set VM parameters in =~/.config/qvm/machines/node.toml=
-  (see [[file:config/machine.example.toml]]). =qvm config new node= creates the file.
+- Optionally, change VM parameters in =node.toml= (see [[file:config/machine.example.toml]]).
   =[qvm]= holds shorthands that =qvm run= expands, also available as command line options;
   =[qemu]= holds QEMU options passed as they are (=key = "value"= gives =-key value=),
   which win over =[qvm]=:
@@ -99,15 +112,17 @@ The workflow that I use is the following:
 #+end_src
 
 ** Keeping track of it all
-=qvm config= creates configuration files, and lists disks, templates, ISO images and cloud-init datasources:
+=qvm config= creates and removes VM configurations, and lists disks, templates, ISO images and cloud-init datasources:
 #+begin_src sh
-  qvm config new node                  # from machines/default.toml if you have one, else a commented skeleton
-  qvm config new node2 --from node     # copy, without the MAC address
-  qvm config new node3 --edit          # and open it in $EDITOR
+  qvm config new default               # your own models: machines/default.toml, user-data/default.yaml
+  qvm config new node2 --from node     # copy node.toml, without the MAC address
+  qvm config new node3 --user-data rhel          # link to user-data/rhel.yaml
+  qvm config new node4 --user-data ./other.yaml  # copy a file from elsewhere
+  qvm config rm node2 node3            # disk, configuration, user-data, datasource. Asks first, unless -y
   qvm config list                      # machines
   qvm config list templates            # also: iso, cloud-init
 #+end_src
-It only reads what the plain commands show:
+The lists only show what the plain commands do:
 #+begin_src sh
   qemu-img info -U ~/.local/share/qvm/machines/node.qcow2    # -U: even if the VM is running
   du -h ~/.local/share/qvm/machines/node.qcow2               # space really used on the host
@@ -142,15 +157,17 @@ To shut a VM down cleanly:
   qvm stop node
 #+end_src
 It presses the virtual power button (an ACPI event) and waits for QEMU to exit.
-The order goes through QEMU's control socket, which speaks [[https://www.qemu.org/docs/master/interop/qmp-spec.html][QMP]], a JSON protocol. By hand:
+The order goes through QEMU's control socket, which speaks [[https://www.qemu.org/docs/master/interop/qmp-spec.html][QMP]], a JSON protocol.
+
+By hand:
 #+begin_src sh
   printf '%s\n' '{"execute":"qmp_capabilities"}' '{"execute":"system_powerdown"}' |
     ncat -U -i 1 "$XDG_RUNTIME_DIR"/qvm/node.qmp
 #+end_src
 
-If push comes to shove, or otherwise in a haste, I stop the QEMU process, which is like pulling the power plug:
+By contrast, killing the QEMU process is like pulling the power plug:
 #+begin_src sh
-  kill "$(cat "$XDG_RUNTIME_DIR"/qvm/node.pid)"   # qvm run -d
+  kill "$(cat "$XDG_RUNTIME_DIR"/qvm/node.pid)"
 #+end_src
 
 ** Using systemd user services

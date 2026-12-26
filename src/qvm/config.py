@@ -1,12 +1,8 @@
-"""qvm config: list what qvm knows about, create configuration files."""
+"""qvm config: list what qvm knows about. See new.py and rm.py for the other commands."""
 
 import argparse
-import os
-import re
-import shlex
-import tomllib
 
-from qvm import qmp
+from qvm import new, qmp, rm
 from qvm.common import (
     CONFIGS_DIR,
     DISKS_DIR,
@@ -14,30 +10,10 @@ from qvm.common import (
     SEEDS_DIR,
     TEMPLATES_DIR,
     USER_DATA_DIR,
-    Error,
     info,
 )
 from qvm.images import allocated, distinct, human, image_info, names, template_name
 from qvm.seed import seed_status
-
-# Written by `new`, unless there is a configuration to copy.
-# The commented values are the defaults of qvm run.
-SKELETON = """\
-# Configuration of VM {vm}, read by qvm run.
-# All settings are optional: uncomment those to change.
-# More examples: config/machine.example.toml in the qvm repository
-
-[qvm]
-# cpus = 4
-# memory = "8G"
-# cdrom = ""      # ISO: a path, or a name listed by `qvm config list iso`
-# mac = ""        # default: derived from the VM name
-# disks = []      # paths of extra disks
-
-[qemu]
-# Any QEMU option: key = "value" gives -key value
-# display = "gtk"
-"""
 
 
 def list_machines():
@@ -79,7 +55,7 @@ def list_iso():
 
 
 def list_cloud_init():
-    sources = names(USER_DATA_DIR, ".yaml")
+    sources = names(USER_DATA_DIR, ".yaml") - {"default"}
     seeds = {p.parent.name for p in SEEDS_DIR.glob("*/user-data")}
     for vm in sorted(sources | seeds):
         yield {
@@ -112,53 +88,9 @@ def list_command(opts):
         print("  ".join(cells).rstrip())
 
 
-def copy_config(source):
-    """The text of a configuration file, comments included, without its MAC address."""
-    try:
-        text = source.read_text()
-        qvm = tomllib.loads(text).get("qvm", {})
-    except OSError as e:
-        raise Error(f"{source}: {e.strerror}") from e
-    except tomllib.TOMLDecodeError as e:
-        raise Error(f"{source}: {e}") from e
-    if "mac" in qvm:
-        text = re.sub(r"^(\s*mac\s*=)", r"# \1", text, flags=re.MULTILINE)
-        info("mac is commented out: two VMs with the same address cannot share the bridge")
-    if qvm.get("disks"):
-        info(f"disks are the same as in {source}: a disk serves one running VM at a time")
-    return text
-
-
-def new_command(opts):
-    vm = opts.vm
-    # Also a host name, a file name and a systemd instance
-    if not re.fullmatch(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?", vm):
-        raise Error(f"Not a host name (lowercase letters, digits, dashes): {vm}")
-    config, default = CONFIGS_DIR / f"{vm}.toml", CONFIGS_DIR / "default.toml"
-    if config.exists():
-        raise Error(f"Already exists: {config}")
-    if opts.source:
-        text = copy_config(CONFIGS_DIR / f"{opts.source}.toml")
-    elif default.exists():
-        text = copy_config(default)
-    else:
-        text = SKELETON.format(vm=vm)
-    CONFIGS_DIR.mkdir(parents=True, exist_ok=True)
-    config.write_text(text)
-    print(config)
-    if vm != "default" and not (DISKS_DIR / f"{vm}.qcow2").exists():
-        info(f"No disk yet: qvm create -b TEMPLATE {vm}")
-    if opts.edit:
-        editor = shlex.split(os.environ.get("VISUAL") or os.environ.get("EDITOR") or "vi")
-        try:
-            os.execvp(editor[0], [*editor, str(config)])
-        except FileNotFoundError as e:
-            raise Error(f"Editor not found: {editor[0]}") from e
-
-
 def add_parser(commands):
     parser = commands.add_parser(
-        "config", help="list machines, templates, etc. and create configuration files"
+        "config", help="list machines, templates, etc., create and remove machines"
     )
     commands = parser.add_subparsers(metavar="COMMAND", required=True)
 
@@ -180,16 +112,5 @@ cloud-init  SEED is `ready`, `outdated` (user-data changed since) or `not built`
     ls.add_argument("what", nargs="?", choices=LISTS, default="machines")
     ls.set_defaults(function=list_command)
 
-    new = commands.add_parser(
-        "new",
-        help="create the configuration file of a VM",
-        description="Create QVM_CONFIG_DIR/machines/VM.toml and print its path."
-        " It is a copy of default.toml in the same directory if you made one"
-        " (`qvm config new default`), else a commented skeleton.",
-    )
-    new.add_argument("vm", metavar="VM", help="VM name")
-    new.add_argument(
-        "--from", dest="source", metavar="OTHER", help="copy the configuration of another VM"
-    )
-    new.add_argument("-e", "--edit", action="store_true", help="open the file in $EDITOR")
-    new.set_defaults(function=new_command)
+    new.add_parser(commands)
+    rm.add_parser(commands)
