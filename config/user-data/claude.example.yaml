@@ -1,0 +1,50 @@
+#cloud-config
+# A Fedora VM for Claude Code to work in.
+#
+#   qvm create -b fedora-45 -s 60G claude
+#   qvm config new claude --user-data config/user-data/claude.example.yaml
+#   systemctl --user start qvm-machine@claude
+#   ssh claude@claude.qvm0.lan sudo cloud-init status --wait
+#
+ssh_pwauth: false
+users:
+  - name: claude
+    groups: [wheel]
+    sudo: "ALL=(ALL) NOPASSWD:ALL"
+    shell: /bin/bash
+    # `qvm config new` replaces ${QVM_SSH_PUBLIC_KEY} with a key from ~/.config/qvm/ssh
+    ssh_authorized_keys: ["${QVM_SSH_PUBLIC_KEY}"]
+yum_repos:
+  # https://code.claude.com/docs/en/setup#install-with-linux-package-managers
+  claude-code:
+    name: Claude Code
+    baseurl: https://downloads.claude.ai/claude-code/rpm/latest
+    enabled: true
+    gpgcheck: true
+    gpgkey: https://downloads.claude.ai/keys/claude-code.asc
+packages:
+  - claude-code
+  - bash-completion
+  - git-core
+  - jq
+  - make
+  - man-db
+  - man-pages
+  - ripgrep
+  - rsync
+  - ruff
+  - ShellCheck
+  - strace
+  - tcpdump
+  - uv
+write_files:
+  - path: /etc/gitconfig
+    content: |
+      [user]
+        name = Claude
+        email = noreply@anthropic.com
+      [init]
+        defaultBranch = main
+      [receive]
+        # A push also updates the checked-out files. Refused if there is uncommitted work.
+        denyCurrentBranch = updateInstead

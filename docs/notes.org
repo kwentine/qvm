@@ -1,0 +1,27 @@
+* ACPI: the virtual power button
+ACPI is the firmware interface through which an OS handles power and devices. The path of a button press:
+#+begin_example
+  host   QMP system_powerdown → QEMU sets "power button pressed" and raises an interrupt (SCI)
+  guest  kernel ACPI button driver → KEY_POWER input event
+         → systemd-logind (HandlePowerKey=poweroff) → poweroff.target: services stop, disks unmount
+         → kernel writes the "S5" (soft off) state to an ACPI register
+  host   QEMU sees S5 → SHUTDOWN event → exits
+#+end_example
+- It is a /request/: the guest may ignore it.
+- QMP: QEMU's JSON protocol for programs, on a unix socket. The monitor you know (=C-a c=) is its human version.
+  - [[https://www.qemu.org/docs/master/interop/qemu-qmp-ref.html][QMP reference]]
+- SIGTERM to QEMU is /not/ a button press: QEMU exits at once.
+
+* Code structure
+| =cli.py=     | the =qvm= command: gathers the subcommands      |
+| =common.py=  | directories, messages (were in three scripts)   |
+| =machine.py= | =VM.toml=: schema, checks                       |
+| =run.py=     | =qvm run=                                       |
+| =qmp.py=     | =qvm stop=, QMP socket                          |
+| =images.py=  | =qvm create=, disk sizes, templates and links   |
+| =seed.py=    | =qvm localds=, state of the seeds               |
+| =config.py=  | =qvm config list=                               |
+| =new.py=     | =qvm config new=                                |
+| =rm.py=      | =qvm config rm=                                 |
+| =defaults/=  | links to the models in =config/=, packaged      |
+- To work on it without reinstalling: =uv tool install --editable .=

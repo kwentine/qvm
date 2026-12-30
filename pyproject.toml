@@ -1,0 +1,27 @@
+[project]
+name = "qvm"
+version = "0.1.0"
+description = "Networked QEMU virtual machines on a Linux host"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.11" # tomllib
+dependencies = []
+
+[project.scripts]
+qvm = "qvm.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["uv_build>=0.9,<1"]
+build-backend = "uv_build"
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+extend-select = ["B", "I", "SIM", "UP"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

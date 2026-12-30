@@ -1,0 +1,16 @@
+# Configuration of a VM, read by qvm run.
+# The values below are the defaults: what a VM without a configuration file gets.
+# All settings and more examples: docs/machine.example.toml in the qvm repository
+
+[qvm]
+cpus = 4
+memory = "8G"
+cdrom = ""  # ISO: a path, or a name listed by `qvm config list iso`
+disks = []  # paths of extra disks
+# mac = "52:54:00:12:34:56"  # derived from the VM name by default
+
+[qemu]
+accel = "kvm"
+cpu = "host"
+serial = "mon:pty"
+display = "none"

@@ -6,3 +6,15 @@ values.auto.pkrvars.hcl
 *.fd
 scratch
 .claude/*.org
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+# uv build
+dist/
+*.egg-info/
+# Tools
+.pytest_cache/
+.ruff_cache/
+.coverage

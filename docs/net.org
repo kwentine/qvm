@@ -75,6 +75,30 @@ The rules live in their own =inet qvm0= table, so they can be inspected and remo
   sudo nft list table inet qvm0
 #+end_src
 
+** Filtering
+A VM may run code I do not trust. =config/qvm0.nft= limits what it reaches through the host (=forward= hook):
+| From             | To                                         | Verdict                      |
+|------------------+--------------------------------------------+------------------------------|
+| VM               | internet                                   | accept                       |
+| VM               | private networks (LAN, router, Tailscale…) | reject                       |
+| VM               | anything through =vpn_interfaces=          | reject (named in =qvm0.d/=) |
+| VM               | other VMs                                  | not filtered: see below      |
+| LAN and internet | VM                                         | drop                         |
+
+- =reject= tells the VM at once. =drop= says nothing: outsiders do not learn that there is something here.
+- Between VMs, frames are switched by the bridge and never reach the =inet= tables.
+  Isolating VMs from each other is done on bridge ports: =bridge link set dev tap0 isolated on=, see =bridge(8)=.
+- From a VM to the host itself is the =input= hook: this is up to the firewall of the host.
+- DNS goes through =dnsmasq= on the host: VMs can still /resolve/ names of your LAN if your resolver knows them.
+
+To see what was refused, look at the counters:
+#+begin_src sh
+  sudo nft list chain inet qvm0 FORWARD
+#+end_src
+
+=tests/test_nft.py= sends real packets through these rules, in network namespaces, without root.
+
+** With nftables.service
 I have =nftables.service= enabled on my host, which flushes the /whole/ ruleset when it stops or reloads.
 So =qvm-nat.service= follows through =PartOf= and =ReloadPropagatedFrom=, to load the =qvm0= table again.
 
