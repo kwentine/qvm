@@ -174,9 +174,11 @@ By contrast, killing the QEMU process is like pulling the power plug:
 As part of =make install-helpers=, a template user unit =qvm-machine@.service= is installed, invoking =qvm run=:
 #+begin_src sh
   systemctl --user start qvm-machine@node
-  systemctl --user stop qvm-machine@node        # clean shutdown
+  systemctl --user stop qvm-machine@node        # clean shutdown, like qvm stop node
   journalctl --user -u qvm-machine@node         # QEMU output
 #+end_src
+- =qvm start node= is a shorthand for the first command. It also waits until QEMU is up, or shows why it is not:
+  for =systemctl=, the unit is started as soon as =qvm run= is executed.
 - Stopping the unit runs =qvm stop=. A guest that is not off after 45 seconds is killed.
 - Should you need to change =QVM_DATA_DIR= or =QVM_CONFIG_DIR=, use  =~/.config/environment.d/qvm.conf=.
 

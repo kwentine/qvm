@@ -23,7 +23,8 @@ The documentation should keep its educational flavor: explain each layer, show t
 
 ### Virtual machines (user side, unprivileged)
 - A single `qvm` command: `qvm create` (qcow2 overlay of a base image), `qvm localds` (cloud-init NoCloud seed),
-  `qvm run` (starts qemu; MAC derived from the VM name), `qvm stop` (clean shutdown: ACPI power button, through QMP),
+  `qvm run` (starts qemu; MAC derived from the VM name),
+  `qvm start` (starts `qvm-machine@VM.service`, waits until QEMU answers), `qvm stop` (clean shutdown: ACPI power button, through QMP),
   `qvm config` (`list` machines, templates, ISOs, cloud-init seeds; `new` creates `machines/VM.toml`, user-data
   and seed; `rm` removes a VM and all its files).
   Models used by `new`: `config/default.toml`, `config/user-data/default.yaml`, linked from `src/qvm/defaults/`

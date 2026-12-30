@@ -42,6 +42,21 @@ def is_running(vm):
     return True
 
 
+def is_ready(vm):
+    """Whether QEMU answers a command, which it does once the VM is set up.
+    The socket alone is not enough: QEMU opens it before the disks and the network."""
+    with socket.socket(socket.AF_UNIX) as sock:
+        sock.settimeout(1)
+        try:
+            sock.connect(str(socket_path(vm)))
+            with sock.makefile("r") as replies:
+                replies.readline()  # greeting
+                send(sock, "qmp_capabilities")
+                return "return" in replies.readline()
+        except OSError:  # no socket, no answer in time, or QEMU exited
+            return False
+
+
 def send(sock, command):
     sock.sendall(json.dumps({"execute": command}).encode() + b"\n")
 

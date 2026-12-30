@@ -3,7 +3,7 @@
 import argparse
 import sys
 
-from qvm import config, images, qmp, run, seed
+from qvm import config, images, qmp, run, seed, start
 from qvm.common import Error
 
 
@@ -13,7 +13,7 @@ def main():
     )
     commands = parser.add_subparsers(metavar="COMMAND", required=True)
     # In the order of the workflow
-    for module in (config, images, seed, run, qmp):
+    for module in (config, images, seed, run, start, qmp):
         module.add_parser(commands)
     opts = parser.parse_args()
     try:
