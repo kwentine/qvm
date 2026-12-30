@@ -179,6 +179,10 @@ As part of =make install-helpers=, a template user unit =qvm-machine@.service= i
 #+end_src
 - =qvm start node= is a shorthand for the first command. It also waits until QEMU is up, or shows why it is not:
   for =systemctl=, the unit is started as soon as =qvm run= is executed.
+- =qvm start --wait node= returns once the SSH server of the guest answers, by hand:
+  =until ncat -w 2 node.qvm0.lan 22 </dev/null | grep -q ^SSH-; do sleep 1; done=.
+  With =cloud-init=, users and keys are then in place, but packages may still be installing:
+  =ssh root@node.qvm0.lan cloud-init status --wait=.
 - Stopping the unit runs =qvm stop=. A guest that is not off after 45 seconds is killed.
 - Should you need to change =QVM_DATA_DIR= or =QVM_CONFIG_DIR=, use  =~/.config/environment.d/qvm.conf=.
 

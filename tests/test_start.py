@@ -50,8 +50,8 @@ def systemd(tmp_path, monkeypatch):
     return started
 
 
-def run(*vms):
-    start.start_command(type("Options", (), {"vms": vms}))
+def run(*vms, wait=False):
+    start.start_command(type("Options", (), {"vms": vms, "wait": wait}))
 
 
 def test_start(systemd, capsys):
@@ -88,3 +88,57 @@ def test_no_answer(systemd, monkeypatch):
     monkeypatch.setattr(start, "output", lambda *args: "ActiveState=active\nInvocationID=abc\n")
     with pytest.raises(Error, match="no answer from QEMU"):
         run("bad")
+
+
+@pytest.fixture
+def guests(monkeypatch):
+    """SSH servers by host name: how many probes fail before they answer."""
+    probes = {}
+
+    def ssh_answers(host):
+        probes[host] -= 1
+        return probes[host] < 0
+
+    monkeypatch.setattr(start, "ssh_answers", ssh_answers)
+    monkeypatch.setattr(start, "SSH_POLL_INTERVAL", 0)
+    monkeypatch.setattr(qmp, "is_running", lambda vm: vm == "old")
+    return probes
+
+
+def test_wait_for_ssh(systemd, guests, capsys):
+    """Also for a VM that was already running."""
+    guests["old.qvm0.lan"] = 3
+    run("old", wait=True)
+    assert systemd == []
+    assert "old is ready: SSH server up at old.qvm0.lan" in capsys.readouterr().err
+
+
+def test_wait_only_for_vms_that_started(systemd, guests):
+    guests["good.qvm0.lan"] = 0
+    with pytest.raises(Error, match="^bad did not start"):
+        run("bad", "good", wait=True)
+    assert guests == {"good.qvm0.lan": -1}
+
+
+def test_guest_stops_while_booting(systemd, guests):
+    guests["vm.qvm0.lan"] = 9
+    with pytest.raises(Error, match="vm stopped before its SSH server was up"):
+        run("vm", wait=True)
+
+
+def test_no_ssh_server(systemd, guests, monkeypatch):
+    monkeypatch.setattr(start, "SSH_TIMEOUT", 0)
+    guests["old.qvm0.lan"] = 9
+    with pytest.raises(Error, match="old is running, but there is no SSH server"):
+        run("old", wait=True)
+
+
+@pytest.mark.parametrize(
+    "banner, expected", [(b"SSH-2.0-x\r\n", True), (b"HTTP/1.1", False), (b"", False)]
+)
+def test_ssh_banner(monkeypatch, banner, expected):
+    ours, theirs = socket.socketpair()
+    theirs.sendall(banner)
+    theirs.close()
+    monkeypatch.setattr(socket, "create_connection", lambda address, timeout: ours)
+    assert start.ssh_answers("vm") is expected
