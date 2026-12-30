@@ -1,6 +1,6 @@
 # Configuration of a VM, read by qvm run.
 # The values below are the defaults: what a VM without a configuration file gets.
-# All settings and more examples: config/machine.example.toml in the qvm repository
+# All settings and more examples: docs/machine.example.toml in the qvm repository
 
 [qvm]
 cpus = 4

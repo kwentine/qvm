@@ -97,7 +97,7 @@ The workflow that I use is the following:
   qvm localds node
 #+end_src
 
-- Optionally, change VM parameters in =node.toml= (see [[file:config/machine.example.toml]]).
+- Optionally, change VM parameters in =node.toml= (see [[file:docs/machine.example.toml]]).
   =[qvm]= holds shorthands that =qvm run= expands, also available as command line options;
   =[qemu]= holds QEMU options passed as they are (=key = "value"= gives =-key value=),
   which win over =[qvm]=:

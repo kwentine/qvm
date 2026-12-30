@@ -35,7 +35,7 @@ The documentation should keep its educational flavor: explain each layer, show t
   QMP sockets (`VM.qmp`) and pid files (`qvm run -d`) in `QVM_RUNTIME_DIR` (default `$XDG_RUNTIME_DIR/qvm`).
   The seed directory is attached as a VFAT disk by QEMU's `vvfat` driver: no image, no root.
 - Configuration in `QVM_CONFIG_DIR` (default `~/.config/qvm`):
-  `user-data/VM.yaml`, `machines/VM.toml` (see `config/machine.example.toml`), `ssh/`.
+  `user-data/VM.yaml`, `machines/VM.toml` (see `docs/machine.example.toml`), `ssh/`.
   `[qvm]` (schema: the `Machine` dataclass in `machine.py`, which also generates the command line options)
   and `[qemu]` (QEMU options passed as they are; a list repeats an option, `true` is a flag;
   it wins over `[qvm]` and the command line).

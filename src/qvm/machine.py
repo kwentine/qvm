@@ -1,4 +1,4 @@
-"""The configuration file of a VM, CONFIG_DIR/machines/VM.toml. Example: config/machine.example.toml"""
+"""The configuration file of a VM, CONFIG_DIR/machines/VM.toml. Example: docs/machine.example.toml"""
 
 import tomllib
 from dataclasses import dataclass, field, fields

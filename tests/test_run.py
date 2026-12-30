@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-EXAMPLE = Path(__file__).parent.parent / "config/machine.example.toml"
+EXAMPLE = Path(__file__).parent.parent / "docs/machine.example.toml"
 
 
 @pytest.fixture
