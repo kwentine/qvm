@@ -10,7 +10,7 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [0.1.0] - 2026-12-30
 
-First release: networked QEMU virtual machines on a Linux host, with plain and documented tools.
+First release: networked QEMU virtual machines on a Linux host.
 
 ### Added
 
