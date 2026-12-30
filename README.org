@@ -203,3 +203,7 @@ The =qvm= command is a Python package without dependencies, in [[file:src/qvm]].
   # Boot and stop a real VM, see tests/test_guest.py
   QVM_TEST_IMAGE=~/debian.qcow2 uv run pytest tests/test_guest.py
 #+end_src
+
+* Credits
+QVM is designed and maintained by Quentin Ågren.
+Since version 0.1.0, code, tests and documentation are co-written with [[https://claude.com/claude-code][Claude Code]], Anthropic's coding agent, and reviewed by the maintainer.
